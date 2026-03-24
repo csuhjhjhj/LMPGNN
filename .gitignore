@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Outputs (regeneratable)
+outputs/
+
+# Model weights and cached embeddings (large files)
+models/*.pt
+cache/*.pt
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
