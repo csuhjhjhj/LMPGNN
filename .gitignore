@@ -15,12 +15,13 @@ build/
 *.swp
 *.swo
 
-# Outputs (regeneratable)
-outputs/
-
 # Model weights and cached embeddings (large files)
 models/*.pt
 cache/*.pt
+cache/semantic_embeddings*.pt
+
+# Local generated model artifacts
+models/*.npy
 
 # OS
 .DS_Store

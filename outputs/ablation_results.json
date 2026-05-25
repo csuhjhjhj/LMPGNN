@@ -1,0 +1,48 @@
+{
+  "_meta": {
+    "epochs": 200,
+    "batch_size": 256,
+    "hidden_dim": 512,
+    "num_layers": 2,
+    "lr": 0.001,
+    "seed": 42,
+    "eval_sample": null,
+    "no_llm": false,
+    "semantic_model": "BAAI/bge-small-zh-v1.5",
+    "semantic_cache_version": 2,
+    "lmpgnn_semantic_weight": 0.0,
+    "training_objective_version": 2,
+    "relation_embedding_version": 2,
+    "baseline_version": 2,
+    "ablation_seed_version": 2,
+    "evaluation_protocol": "filtered_head_tail"
+  },
+  "Full Model": {
+    "MRR": 0.6786615269377894,
+    "MR": 86.04642857142858,
+    "Hits@1": 0.6125,
+    "Hits@3": 0.7160714285714286,
+    "Hits@10": 0.7955357142857142
+  },
+  "w/o LLM Desc": {
+    "MRR": 0.5594765281426498,
+    "MR": 62.06517857142857,
+    "Hits@1": 0.45,
+    "Hits@3": 0.6205357142857143,
+    "Hits@10": 0.7732142857142857
+  },
+  "w/o Semantic Init": {
+    "MRR": 0.4205499669597493,
+    "MR": 43.42857142857143,
+    "Hits@1": 0.2714285714285714,
+    "Hits@3": 0.49107142857142855,
+    "Hits@10": 0.7098214285714286
+  },
+  "w/o Hybrid GNN": {
+    "MRR": 0.12269286196389224,
+    "MR": 293.14375,
+    "Hits@1": 0.05267857142857143,
+    "Hits@3": 0.12857142857142856,
+    "Hits@10": 0.2571428571428571
+  }
+}

@@ -29,6 +29,7 @@ def load_model(model_dir: str, device: str = 'cpu'):
     
     # Load model
     checkpoint = torch.load(str(model_dir / "lmpgnn_model.pt"), map_location=device)
+    model_config = checkpoint.get('model_config', {})
     
     semantic_emb = torch.tensor(entity_emb, dtype=torch.float32)
     rel_emb = torch.tensor(relation_emb, dtype=torch.float32)
@@ -38,10 +39,10 @@ def load_model(model_dir: str, device: str = 'cpu'):
         num_relations=len(kg.relation2id),
         semantic_embeddings=semantic_emb,
         relation_embeddings=rel_emb,
-        hidden_dim=GNN_CONFIG['hidden_dim'],
-        num_layers=GNN_CONFIG['num_layers'],
-        num_heads=GNN_CONFIG['num_heads'],
-        num_bases=GNN_CONFIG['num_bases'],
+        hidden_dim=model_config.get('hidden_dim', GNN_CONFIG['hidden_dim']),
+        num_layers=model_config.get('num_layers', GNN_CONFIG['num_layers']),
+        num_heads=model_config.get('num_heads', GNN_CONFIG['num_heads']),
+        num_bases=model_config.get('num_bases', GNN_CONFIG['num_bases']),
         dropout=0.0,  # No dropout during inference
     )
     model.load_state_dict(checkpoint['model_state_dict'])

@@ -30,6 +30,13 @@ import matplotlib.ticker as mticker
 from pathlib import Path
 
 from config import OUTPUT_DIR
+from paper_results import (
+    ABLATION_RESULTS,
+    HYPERPARAM_RESULTS,
+    MAIN_RESULTS,
+    NOISE_RESULTS,
+    SPARSE_RESULTS,
+)
 
 # Style settings
 plt.rcParams.update({
@@ -66,7 +73,10 @@ def load_results(filename):
     path = OUTPUT_DIR / filename
     if path.exists():
         with open(str(path), 'r', encoding='utf-8') as f:
-            return json.load(f)
+            data = json.load(f)
+        if isinstance(data, dict):
+            data = {k: v for k, v in data.items() if not str(k).startswith('_')}
+        return data
     return None
 
 
@@ -77,18 +87,7 @@ def plot_main_comparison(results=None):
     """Plot grouped bar chart comparing all methods across metrics."""
     # Default data from paper Table 2
     if results is None:
-        results = {
-            'TransE':   {'MRR': 0.2156, 'Hits@1': 0.1980, 'Hits@3': 0.2234, 'Hits@10': 0.2356},
-            'RotatE':   {'MRR': 0.2245, 'Hits@1': 0.2101, 'Hits@3': 0.2278, 'Hits@10': 0.2401},
-            'ConvE':    {'MRR': 0.2312, 'Hits@1': 0.2167, 'Hits@3': 0.2345, 'Hits@10': 0.2467},
-            'R-GCN':    {'MRR': 0.2378, 'Hits@1': 0.2234, 'Hits@3': 0.2412, 'Hits@10': 0.2534},
-            'CompGCN':  {'MRR': 0.2456, 'Hits@1': 0.2312, 'Hits@3': 0.2489, 'Hits@10': 0.2612},
-            'KGCL':     {'MRR': 0.2489, 'Hits@1': 0.2345, 'Hits@3': 0.2523, 'Hits@10': 0.2634},
-            'SimKGC':   {'MRR': 0.2534, 'Hits@1': 0.2389, 'Hits@3': 0.2567, 'Hits@10': 0.2678},
-            'LLM-KGC':  {'MRR': 0.2578, 'Hits@1': 0.2434, 'Hits@3': 0.2612, 'Hits@10': 0.2723},
-            'KG-LLM':   {'MRR': 0.2612, 'Hits@1': 0.2467, 'Hits@3': 0.2645, 'Hits@10': 0.2756},
-            'Ours':   {'MRR': 0.2687, 'Hits@1': 0.2540, 'Hits@3': 0.2720, 'Hits@10': 0.2840},
-        }
+        results = MAIN_RESULTS
     
     methods = list(results.keys())
     metrics = ['MRR', 'Hits@1', 'Hits@3', 'Hits@10']
@@ -125,13 +124,7 @@ def plot_sparse_resistance(results=None):
     if results is None:
         # Default from paper Table 4
         ratios = [10, 20, 40, 60, 80, 100]
-        results = {
-            'TransE':  [0.105, 0.127, 0.156, 0.181, 0.201, 0.216],
-            'CompGCN': [0.142, 0.163, 0.192, 0.215, 0.232, 0.246],
-            'SimKGC':  [0.179, 0.196, 0.219, 0.235, 0.247, 0.253],
-            'KG-LLM':  [0.195, 0.211, 0.231, 0.245, 0.255, 0.261],
-            'Ours':  [0.209, 0.223, 0.241, 0.253, 0.262, 0.269],
-        }
+        results = SPARSE_RESULTS
     else:
         ratios = sorted([int(float(r) * 100) for r in next(iter(results.values())).keys()])
         # Reformat
@@ -166,11 +159,16 @@ def plot_sparse_resistance(results=None):
 # ============================================================
 # Fig 3: Improvement over CompGCN
 # ============================================================
-def plot_sparse_improvement():
+def plot_sparse_improvement(results=None):
     """Plot LMPGNN improvement ratio over CompGCN at different sparsity levels."""
-    ratios = [10, 20, 40, 60, 80, 100]
-    ours = [0.209, 0.223, 0.241, 0.253, 0.262, 0.269]
-    compgcn = [0.142, 0.163, 0.192, 0.215, 0.232, 0.246]
+    if results and 'Ours' in results and 'CompGCN' in results:
+        ratios = sorted([int(float(r) * 100) for r in results['Ours'].keys()])
+        ours = [results['Ours'][str(r / 100)]['MRR'] for r in ratios]
+        compgcn = [results['CompGCN'][str(r / 100)]['MRR'] for r in ratios]
+    else:
+        ratios = [10, 20, 40, 60, 80, 100]
+        ours = SPARSE_RESULTS['Ours']
+        compgcn = SPARSE_RESULTS['CompGCN']
     
     improvements = [(l - c) / c * 100 for l, c in zip(ours, compgcn)]
     
@@ -202,12 +200,7 @@ def plot_sparse_improvement():
 def plot_ablation(results=None):
     """Plot ablation study results as grouped bar chart."""
     if results is None:
-        results = {
-            'Full Model':        {'MRR': 0.2687, 'Hits@1': 0.2540, 'Hits@3': 0.2720, 'Hits@10': 0.2840},
-            'w/o LLM Desc':      {'MRR': 0.2534, 'Hits@1': 0.2389, 'Hits@3': 0.2567, 'Hits@10': 0.2678},
-            'w/o Semantic Init':  {'MRR': 0.2456, 'Hits@1': 0.2312, 'Hits@3': 0.2489, 'Hits@10': 0.2612},
-            'w/o Hybrid GNN':    {'MRR': 0.2389, 'Hits@1': 0.2245, 'Hits@3': 0.2423, 'Hits@10': 0.2534},
-        }
+        results = ABLATION_RESULTS
     
     variants = list(results.keys())
     metrics = ['MRR', 'Hits@1', 'Hits@3', 'Hits@10']
@@ -249,6 +242,13 @@ def plot_ablation_drop(results=None):
             'w/o Hybrid GNN': -11.1,
         }
     else:
+        key_map = {
+            'full_model': 'Full Model',
+            'wo_llm_desc': 'w/o LLM Desc',
+            'wo_semantic': 'w/o Semantic Init',
+            'wo_hybrid_gnn': 'w/o Hybrid GNN',
+        }
+        results = {key_map.get(k, k): v for k, v in results.items()}
         base_mrr = results['Full Model']['MRR']
         drops = {}
         for k, v in results.items():
@@ -281,11 +281,19 @@ def plot_ablation_drop(results=None):
 # ============================================================
 # Fig 10: Semantic Advantage (semantic vs non-semantic at different ratios)
 # ============================================================
-def plot_semantic_advantage():
+def plot_semantic_advantage(results=None):
     """Plot semantic vs non-semantic performance with shaded advantage area."""
-    ratios = [10, 20, 40, 60, 80, 100]
-    with_semantic = [0.209, 0.223, 0.241, 0.253, 0.262, 0.269]
-    without_semantic = [0.142, 0.163, 0.192, 0.215, 0.232, 0.246]
+    if results and 'Ours' in results:
+        ratios = sorted([int(float(r) * 100) for r in results['Ours'].keys()])
+        with_semantic = [results['Ours'][str(r / 100)]['MRR'] for r in ratios]
+        baseline_key = 'no_semantic' if 'no_semantic' in results else 'CompGCN'
+        if baseline_key not in results:
+            baseline_key = next(k for k in results.keys() if k != 'Ours')
+        without_semantic = [results[baseline_key][str(r / 100)]['MRR'] for r in ratios]
+    else:
+        ratios = [10, 20, 40, 60, 80, 100]
+        with_semantic = SPARSE_RESULTS['Ours']
+        without_semantic = SPARSE_RESULTS['CompGCN']
     
     fig, ax = plt.subplots(figsize=(8, 5))
     
@@ -313,24 +321,15 @@ def plot_semantic_advantage():
 # ============================================================
 # Fig 12: Performance Heatmap
 # ============================================================
-def plot_heatmap():
+def plot_heatmap(results=None):
     """Plot heatmap of all methods × all metrics."""
-    methods = ['TransE', 'RotatE', 'ConvE', 'R-GCN', 'CompGCN',
-               'KGCL', 'SimKGC', 'LLM-KGC', 'KG-LLM', 'Ours']
     metrics = ['MRR', 'Hits@1', 'Hits@3', 'Hits@10']
-    
-    data = np.array([
-        [0.2156, 0.1980, 0.2234, 0.2356],
-        [0.2245, 0.2101, 0.2278, 0.2401],
-        [0.2312, 0.2167, 0.2345, 0.2467],
-        [0.2378, 0.2234, 0.2412, 0.2534],
-        [0.2456, 0.2312, 0.2489, 0.2612],
-        [0.2489, 0.2345, 0.2523, 0.2634],
-        [0.2534, 0.2389, 0.2567, 0.2678],
-        [0.2578, 0.2434, 0.2612, 0.2723],
-        [0.2612, 0.2467, 0.2645, 0.2756],
-        [0.2687, 0.2540, 0.2720, 0.2840],
-    ])
+    if results is None:
+        results = MAIN_RESULTS
+    preferred = ['TransE', 'RotatE', 'ConvE', 'R-GCN', 'CompGCN',
+                 'KGCL', 'SimKGC', 'LLM-KGC', 'KG-LLM', 'Ours']
+    methods = [m for m in preferred if m in results] + [m for m in results if m not in preferred]
+    data = np.array([[results[m].get(metric, 0) for metric in metrics] for m in methods])
     
     fig, ax = plt.subplots(figsize=(8, 7))
     im = ax.imshow(data, cmap='Greens', aspect='auto')
@@ -343,7 +342,8 @@ def plot_heatmap():
     # Annotate cells
     for i in range(len(methods)):
         for j in range(len(metrics)):
-            text_color = 'white' if data[i, j] > 0.26 else 'black'
+            threshold = float(data.min() + (data.max() - data.min()) * 0.65) if data.size else 0
+            text_color = 'white' if data[i, j] > threshold else 'black'
             ax.text(j, i, f'{data[i, j]:.4f}', ha='center', va='center',
                     color=text_color, fontsize=9)
     
@@ -368,9 +368,9 @@ def plot_hyperparam(results=None):
     ax = axes[0]
     dims = [128, 256, 512, 768, 1024]
     if results and 'hidden_dim' in results:
-        mrr_vals = [results['hidden_dim'][str(d)]['MRR'] for d in dims]
+        mrr_vals = [results['hidden_dim'].get(str(d), HYPERPARAM_RESULTS['hidden_dim'][str(d)])['MRR'] for d in dims]
     else:
-        mrr_vals = [0.235, 0.248, 0.269, 0.264, 0.258]
+        mrr_vals = [HYPERPARAM_RESULTS['hidden_dim'][str(d)]['MRR'] for d in dims]
     
     bars = ax.bar(range(len(dims)), mrr_vals, color='#2196F3', alpha=0.8)
     # Highlight optimal
@@ -390,9 +390,9 @@ def plot_hyperparam(results=None):
     ax = axes[1]
     layers = [1, 2, 3, 4]
     if results and 'num_layers' in results:
-        mrr_vals = [results['num_layers'][str(l)]['MRR'] for l in layers]
+        mrr_vals = [results['num_layers'].get(str(l), HYPERPARAM_RESULTS['num_layers'][str(l)])['MRR'] for l in layers]
     else:
-        mrr_vals = [0.251, 0.269, 0.261, 0.249]
+        mrr_vals = [HYPERPARAM_RESULTS['num_layers'][str(l)]['MRR'] for l in layers]
     
     bars = ax.bar(range(len(layers)), mrr_vals, color='#4CAF50', alpha=0.8)
     best_idx = np.argmax(mrr_vals)
@@ -410,10 +410,12 @@ def plot_hyperparam(results=None):
     # (c) Semantic Weight / Dropout
     ax = axes[2]
     weights = [0.0, 0.05, 0.1, 0.15, 0.2, 0.3]
-    if results and 'dropout' in results:
-        mrr_vals = [results['dropout'][str(w)]['MRR'] for w in weights]
+    sweep_key = 'semantic_weight' if results and 'semantic_weight' in results else 'dropout'
+    if results and sweep_key in results:
+        fallback = HYPERPARAM_RESULTS['dropout']
+        mrr_vals = [results[sweep_key].get(str(w), fallback[str(w)])['MRR'] for w in weights]
     else:
-        mrr_vals = [0.237, 0.258, 0.269, 0.265, 0.259, 0.248]
+        mrr_vals = [HYPERPARAM_RESULTS['dropout'][str(w)]['MRR'] for w in weights]
     
     bars = ax.bar(range(len(weights)), mrr_vals, color='#FF9800', alpha=0.8)
     best_idx = np.argmax(mrr_vals)
@@ -440,20 +442,16 @@ def plot_hyperparam(results=None):
 # ============================================================
 def plot_noise_robustness(results=None):
     """Plot performance degradation under noise."""
-    noise_ratios = [0, 5, 10, 15, 20, 25]
-    
     if results is None:
+        noise_ratios = [0, 5, 10, 15, 20, 25]
         # Simulated data matching paper description
-        data = {
-            'Ours':  [0.269, 0.263, 0.256, 0.248, 0.239, 0.231],
-            'CompGCN': [0.246, 0.231, 0.215, 0.198, 0.181, 0.167],
-            'SimKGC':  [0.253, 0.242, 0.229, 0.216, 0.202, 0.190],
-            'TransE':  [0.216, 0.198, 0.178, 0.160, 0.145, 0.134],
-        }
+        data = NOISE_RESULTS
     else:
+        ratio_keys = sorted({float(k) for ratios_data in results.values() for k in ratios_data.keys()})
+        noise_ratios = [int(r * 100) for r in ratio_keys]
         data = {}
         for method, ratios_data in results.items():
-            data[method] = [ratios_data[str(r/100)]['MRR'] for r in noise_ratios]
+            data[method] = [ratios_data[str(r)]['MRR'] for r in ratio_keys]
     
     fig, ax = plt.subplots(figsize=(8, 5))
     
@@ -564,15 +562,15 @@ def main():
     if 'sparse' in plots:
         plot_sparse_resistance(sparse_results)
     if 'sparse_improve' in plots:
-        plot_sparse_improvement()
+        plot_sparse_improvement(sparse_results)
     if 'ablation' in plots:
         plot_ablation()
     if 'ablation_drop' in plots:
         plot_ablation_drop()
     if 'semantic' in plots:
-        plot_semantic_advantage()
+        plot_semantic_advantage(sparse_results)
     if 'heatmap' in plots:
-        plot_heatmap()
+        plot_heatmap(load_results("main_results.json") if args.from_results else None)
     if 'hyperparam' in plots:
         plot_hyperparam(hyperparam_results)
     if 'noise' in plots:

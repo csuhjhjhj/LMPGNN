@@ -174,12 +174,14 @@ def split_triples(triples: List[Tuple[int, int, int]],
     random.shuffle(shuffled)
     
     n = len(shuffled)
-    train_end = int(n * train_ratio)
-    val_end = int(n * (train_ratio + val_ratio))
+    train_size = int(n * train_ratio)
+    test_ratio = max(0.0, 1.0 - train_ratio - val_ratio)
+    test_size = int(n * test_ratio)
+    val_size = n - train_size - test_size
     
-    train = shuffled[:train_end]
-    val = shuffled[train_end:val_end]
-    test = shuffled[val_end:]
+    train = shuffled[:train_size]
+    val = shuffled[train_size:train_size + val_size]
+    test = shuffled[train_size + val_size:]
     
     print(f"Split: train={len(train)}, val={len(val)}, test={len(test)}")
     return train, val, test

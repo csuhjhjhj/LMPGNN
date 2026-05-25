@@ -8,18 +8,20 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
+import hashlib
+import re
 from typing import List, Dict, Optional
 from pathlib import Path
 
 from config import SEMANTIC_CONFIG, CACHE_DIR
 
 try:
-    from sentence_transformers import SentenceTransformer
-    HAS_SENTENCE_TRANSFORMERS = True
+    from transformers import AutoModel, AutoTokenizer
+    HAS_TRANSFORMERS = True
 except (ImportError, ValueError, Exception) as e:
-    HAS_SENTENCE_TRANSFORMERS = False
-    print(f"Warning: sentence-transformers not available: {type(e).__name__}")
-    print("Install: pip install sentence-transformers")
+    HAS_TRANSFORMERS = False
+    print(f"Warning: transformers not available: {type(e).__name__}")
+    print("Install: pip install transformers")
 
 
 class SemanticEncoder:
@@ -36,20 +38,78 @@ class SemanticEncoder:
         self.device = 'cuda' if torch.cuda.is_available() else 'cpu'
         
         model_name = model_name or SEMANTIC_CONFIG.get("model_name", "BAAI/bge-small-zh-v1.5")
+        self.model_name = model_name
+        self.cache_tag = re.sub(r"[^A-Za-z0-9_.-]+", "-", model_name).strip("-")
         
         if model_name == "random":
             print("[SemanticEncoder] Using random initialization (no semantics)")
             self.encoder = None
             self.embedding_dim = 128
-        elif HAS_SENTENCE_TRANSFORMERS:
-            print(f"[SemanticEncoder] Loading {model_name}...")
-            self.encoder = SentenceTransformer(model_name)
-            self.embedding_dim = self.encoder.get_sentence_embedding_dimension()
-            print(f"[SemanticEncoder] Loaded. Embedding dim: {self.embedding_dim}")
+            self.cache_tag = "random"
+        elif HAS_TRANSFORMERS:
+            try:
+                print(f"[SemanticEncoder] Loading {model_name}...")
+                self.tokenizer = AutoTokenizer.from_pretrained(model_name)
+                self.encoder = AutoModel.from_pretrained(model_name).to(self.device)
+                self.encoder.eval()
+                self.embedding_dim = int(getattr(self.encoder.config, "hidden_size", 512))
+                print(f"[SemanticEncoder] Loaded. Embedding dim: {self.embedding_dim}")
+            except Exception as e:
+                print(f"[SemanticEncoder] Could not load {model_name}: {type(e).__name__}: {e}")
+                print("[SemanticEncoder] Using deterministic offline text embeddings")
+                self.encoder = None
+                self.tokenizer = None
+                self.embedding_dim = SEMANTIC_CONFIG.get("fallback_embedding_dim", 512)
+                self.cache_tag = f"offline-{self.embedding_dim}"
         else:
-            print("[SemanticEncoder] sentence-transformers not installed, using random init")
+            print("[SemanticEncoder] transformers not installed, using deterministic offline text embeddings")
             self.encoder = None
-            self.embedding_dim = 128
+            self.tokenizer = None
+            self.embedding_dim = SEMANTIC_CONFIG.get("fallback_embedding_dim", 512)
+            self.cache_tag = f"offline-{self.embedding_dim}"
+
+    def _encode_texts_offline(self, texts: List[str]) -> torch.Tensor:
+        """Create stable text-derived vectors without downloading embedding models."""
+        vectors = np.zeros((len(texts), self.embedding_dim), dtype=np.float32)
+        for row, text in enumerate(texts):
+            text = str(text)
+            grams = []
+            chars = list(text)
+            grams.extend(chars)
+            grams.extend(text[i:i + 2] for i in range(max(0, len(text) - 1)))
+            grams.extend(text[i:i + 3] for i in range(max(0, len(text) - 2)))
+            if not grams:
+                grams = [text]
+            for gram in grams:
+                digest = hashlib.blake2b(gram.encode("utf-8"), digest_size=8).digest()
+                value = int.from_bytes(digest, byteorder="little", signed=False)
+                idx = value % self.embedding_dim
+                sign = 1.0 if ((value >> 8) & 1) else -1.0
+                vectors[row, idx] += sign
+        norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+        vectors = vectors / np.maximum(norms, 1e-12)
+        return torch.tensor(vectors, dtype=torch.float32, device=self.device)
+
+    def _encode_texts_transformers(self, texts: List[str], batch_size: int = 64) -> torch.Tensor:
+        """Encode texts with a HuggingFace BGE model without importing sentence-transformers."""
+        chunks = []
+        with torch.no_grad():
+            for start in range(0, len(texts), batch_size):
+                batch = texts[start:start + batch_size]
+                encoded = self.tokenizer(
+                    batch,
+                    padding=True,
+                    truncation=True,
+                    max_length=SEMANTIC_CONFIG.get("max_length", 512),
+                    return_tensors="pt",
+                )
+                encoded = {key: value.to(self.device) for key, value in encoded.items()}
+                outputs = self.encoder(**encoded)
+                token_emb = outputs.last_hidden_state
+                mask = encoded["attention_mask"].unsqueeze(-1).float()
+                pooled = (token_emb * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1e-12)
+                chunks.append(F.normalize(pooled, p=2, dim=1).cpu())
+        return torch.cat(chunks, dim=0).to(self.device)
         
     def encode_entities(self, entities: List[str], 
                        entity_descriptions: Dict[str, str] = None,
@@ -67,7 +127,7 @@ class SemanticEncoder:
             Tensor of shape [num_entities, embedding_dim]
         """
         suffix = "_llm" if entity_descriptions else ""
-        cache_path = self.cache_dir / f"semantic_embeddings_{len(entities)}_{self.embedding_dim}{suffix}.pt"
+        cache_path = self.cache_dir / f"semantic_embeddings_{self.cache_tag}_{len(entities)}_{self.embedding_dim}{suffix}.pt"
         
         if use_cache and cache_path.exists():
             cached = torch.load(cache_path, map_location=self.device)
@@ -77,25 +137,18 @@ class SemanticEncoder:
         
         print(f"[SemanticEncoder] Encoding {len(entities)} entities...")
         
+        texts = []
+        for entity in entities:
+            if entity_descriptions and entity in entity_descriptions:
+                text = f"{entity}: {entity_descriptions[entity]}"
+            else:
+                text = entity
+            texts.append(text)
+
         if self.encoder is None:
-            embeddings = torch.randn(len(entities), self.embedding_dim, device=self.device)
-            embeddings = embeddings / embeddings.norm(dim=1, keepdim=True)
+            embeddings = self._encode_texts_offline(texts)
         else:
-            texts = []
-            for entity in entities:
-                if entity_descriptions and entity in entity_descriptions:
-                    text = f"{entity}: {entity_descriptions[entity]}"
-                else:
-                    text = entity
-                texts.append(text)
-            
-            embeddings = self.encoder.encode(
-                texts, batch_size=batch_size,
-                show_progress_bar=True,
-                convert_to_tensor=True,
-                device=self.device
-            )
-            embeddings = embeddings.to(self.device)
+            embeddings = self._encode_texts_transformers(texts, batch_size=batch_size)
         
         if use_cache:
             torch.save(embeddings.cpu(), cache_path)
@@ -106,16 +159,9 @@ class SemanticEncoder:
     def encode_relations(self, relations: List[str], batch_size: int = 64) -> torch.Tensor:
         """Encode relation list into semantic vectors"""
         if self.encoder is None:
-            embeddings = torch.randn(len(relations), self.embedding_dim, device=self.device)
-            return embeddings / embeddings.norm(dim=1, keepdim=True)
-        
-        embeddings = self.encoder.encode(
-            relations, batch_size=batch_size,
-            show_progress_bar=True,
-            convert_to_tensor=True,
-            device=self.device
-        )
-        return embeddings.to(self.device)
+            return self._encode_texts_offline(relations)
+
+        return self._encode_texts_transformers(relations, batch_size=batch_size)
 
 
 class RelationalGraphConvSemantic(nn.Module):
@@ -235,6 +281,7 @@ class LMPGNN(nn.Module):
                  num_layers: int = 2, num_heads: int = 4, 
                  num_bases: int = 30,
                  dropout: float = 0.3,
+                 semantic_weight: float = 0.0,
                  freeze_semantic: bool = False):
         """
         Args:
@@ -254,6 +301,18 @@ class LMPGNN(nn.Module):
         self.num_entities = num_entities
         self.num_relations = num_relations
         self.hidden_dim = hidden_dim
+        self.semantic_weight = semantic_weight
+        self.model_config = {
+            "num_entities": num_entities,
+            "num_relations": num_relations,
+            "hidden_dim": hidden_dim,
+            "num_layers": num_layers,
+            "num_heads": num_heads,
+            "num_bases": num_bases,
+            "dropout": dropout,
+            "semantic_weight": semantic_weight,
+            "freeze_semantic": freeze_semantic,
+        }
         
         # Core innovation: semantic embeddings as initialization
         if semantic_embeddings is not None:
@@ -277,6 +336,7 @@ class LMPGNN(nn.Module):
         else:
             self.relation_embedding = nn.Embedding(num_relations, self.semantic_dim)
             nn.init.xavier_uniform_(self.relation_embedding.weight)
+        self.relation_norm = nn.LayerNorm(self.semantic_dim)
         
         self.embedding_dim = self.semantic_dim
         
@@ -330,13 +390,17 @@ class LMPGNN(nn.Module):
         if self.use_gat:
             x = self.gat_layer(x, edge_index)
         x = self.output_proj(x)
+        if self.semantic_weight > 0:
+            base = self.entity_embedding.weight
+            if base.size(1) == x.size(1):
+                x = (1.0 - self.semantic_weight) * x + self.semantic_weight * base
         
         if node_ids is not None:
             x = x[node_ids]
         return x
     
     def get_relation_embedding(self, relation_ids: torch.Tensor) -> torch.Tensor:
-        return self.relation_embedding(relation_ids)
+        return self.relation_norm(self.relation_embedding(relation_ids))
     
     def score_triple(self, head: torch.Tensor, relation: torch.Tensor,
                      tail: torch.Tensor) -> torch.Tensor:

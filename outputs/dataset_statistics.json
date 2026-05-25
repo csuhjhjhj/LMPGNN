@@ -1,0 +1,8 @@
+{
+  "num_entities": 7615,
+  "num_relations": 513,
+  "num_triples": 5603,
+  "train_size": 3922,
+  "val_size": 1121,
+  "test_size": 560
+}

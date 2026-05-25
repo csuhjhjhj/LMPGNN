@@ -1,0 +1,23 @@
+{
+  "metrics": {
+    "MRR": 0.02139598139772441,
+    "MR": 1310.6464285714285,
+    "Hits@1": 0.0,
+    "Hits@3": 0.026785714285714284,
+    "Hits@10": 0.048214285714285716
+  },
+  "config": {
+    "epochs": 1,
+    "lr": 0.001,
+    "hidden_dim": 128,
+    "num_layers": 2,
+    "use_semantic": true,
+    "use_llm": false
+  },
+  "history": {
+    "loss": [
+      2.2820849418640137
+    ],
+    "val_mrr": []
+  }
+}

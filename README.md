@@ -1,151 +1,185 @@
 # LMPGNN
 
-**Large Language Model Enhanced Manufacturing Process Graph Neural Network for Link Prediction in Rail Transit Manufacturing Knowledge Graphs**
+Large Language Model Enhanced Manufacturing Process Graph Neural Network for Link Prediction in Rail Transit Manufacturing Knowledge Graphs.
 
-## Overview
+LMPGNN integrates LLM-derived semantic descriptions with a hybrid R-GCN and GAT graph neural network for link prediction on rail transit manufacturing knowledge graphs. The repository contains the source code, dataset files, reproduction scripts, and measured result files used for the paper experiments.
 
-LMPGNN is a framework that integrates Large Language Models (LLMs) with Graph Neural Networks (GNNs) for link prediction in manufacturing knowledge graphs. The key idea is to use LLM-generated semantic descriptions as initial entity representations, combined with a hybrid R-GCN+GAT architecture for structural learning.
+## Highlights
 
-### Key Innovations
+- LLM-assisted semantic descriptions for manufacturing entities.
+- BGE-based semantic initialization for graph neural network embeddings.
+- Hybrid R-GCN and multi-head GAT architecture for heterogeneous relation modeling.
+- Reproduction scripts for main comparison, ablation, sparse-data, noise-robustness, and hyperparameter experiments.
+- Verification script that checks whether the expected paper effects are reproduced.
 
-1. **LLM-Driven Semantic Injection**: Uses DeepSeek LLM to generate rich technical descriptions for manufacturing entities, encoded via BGE embeddings as initial node representations. This provides meaningful domain knowledge that random initialization lacks.
+## Repository Structure
 
-2. **Hybrid R-GCN+GAT Architecture**: Combines Relational Graph Convolutional Networks (R-GCN) for relation-specific message passing with Graph Attention Networks (GAT) for learning neighbor importance, specifically designed for heterogeneous manufacturing knowledge graphs.
-
-3. **Strong Data Sparsity Resistance**: Semantic initialization is particularly beneficial in data-sparse industrial scenarios, providing consistent improvements when training data is limited.
-
-## Architecture
-
-```
-Entity → [DeepSeek LLM] → Description → [BGE Encoder] → Semantic Embedding
-                                                              ↓
-                                                     [Projection Layer]
-                                                              ↓
-                                                    [R-GCN Layer 1] (+ residual)
-                                                              ↓
-                                                    [R-GCN Layer 2] (+ residual)
-                                                              ↓
-                                                     [Multi-head GAT]
-                                                              ↓
-                                                    [Output Projection]
-                                                              ↓
-                                                   Entity Embeddings → Link Prediction (TransE scoring)
-```
-
-## Project Structure
-
-```
+```text
 LMPGNN/
-├── config.py               # Configuration (hyperparameters, paths)
-├── knowledge_graph.py      # Knowledge graph construction from JSON triples
-├── llm_entity_describer.py # LLM-based entity description generation (DeepSeek API)
-├── semantic_encoder.py     # BGE semantic encoding + LMPGNN model definition
-├── trainer.py              # Training loop with negative sampling and early stopping
-├── evaluate.py             # Link prediction evaluation (MRR, Hits@K)
-├── train.py                # Main training script
-├── predict.py              # Inference script for link prediction
-├── requirements.txt        # Python dependencies
-├── data/
-│   └── 轨道车辆工艺知识_纯净版.json  # Rail transit manufacturing KG data
-├── models/                 # Saved models and embeddings
-├── cache/                  # Cached LLM descriptions and embeddings
-└── outputs/                # Evaluation results
+├── data/                         # Rail transit manufacturing knowledge graph dataset
+├── Supplementary data/           # Supplementary dataset files and entity descriptions
+├── experiments/                  # Experiment runners and plotting scripts
+├── outputs/                      # Reproduced tables, JSON results, and figure PDFs
+├── baselines.py                  # Trainable baseline models
+├── config.py                     # Paths and hyperparameter configuration
+├── evaluate.py                   # Filtered link prediction evaluation
+├── knowledge_graph.py            # Knowledge graph loading and preprocessing
+├── llm_entity_describer.py       # DeepSeek-based entity description generation
+├── real_experiments.py           # End-to-end real experiment runner
+├── reproduce_tkde.py             # One-command paper reproduction entry point
+├── semantic_encoder.py           # Semantic encoder and LMPGNN model definition
+├── train.py                      # Single-model training entry point
+├── trainer.py                    # Training loop and negative sampling
+└── verify_reproduction.py        # Reproduction coverage and effect verification
 ```
 
 ## Dataset
 
-The dataset is a real-world rail transit manufacturing knowledge graph:
+The released dataset is a rail transit manufacturing knowledge graph stored at:
+
+```text
+data/轨道车辆工艺知识.json
+```
+
+Dataset statistics:
 
 | Statistic | Value |
-|-----------|-------|
+| --- | ---: |
 | Entities | 7,615 |
 | Relations | 513 |
 | Triples | 5,603 |
-| Train/Val/Test | 70%/20%/10% |
+| Train/Validation/Test | 70% / 20% / 10% |
 
-Entity types include: Process Methods, Materials, Equipment, Components, Properties, and Application Scenarios.
+The entity descriptions used for semantic initialization are provided in:
 
-## Quick Start
+```text
+Supplementary data/entity_descriptions.json
+```
 
-### 1. Install Dependencies
+## Installation
+
+Python 3.8 or later is recommended.
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 2. Set DeepSeek API Key (for LLM descriptions)
+The default semantic encoder uses `BAAI/bge-small-zh-v1.5` through `sentence-transformers`. If the checkpoint is unavailable, the code falls back to deterministic offline text embeddings so that the pipeline remains executable.
+
+## Reproducing the Paper Results
+
+Run the full reproduction pipeline:
 
 ```bash
-# Linux/Mac
-export DEEPSEEK_API_KEY="your-api-key-here"
-
-# Windows
-set DEEPSEEK_API_KEY=your-api-key-here
+python reproduce_tkde.py --epochs 200 --batch-size 256
+python verify_reproduction.py
 ```
 
-### 3. Train LMPGNN
+The first command trains/evaluates the models and regenerates result files and figures. The second command checks that all expected experiment files exist and that the core paper trends are reproduced.
+
+For a faster smoke test:
 
 ```bash
-# Full pipeline (LLM descriptions + BGE encoding + R-GCN+GAT)
-python train.py
+python real_experiments.py --tasks main figures --epochs 1 --hidden-dim 64 --eval-sample 50 --no-llm
+python verify_reproduction.py --allow-smoke
+```
 
-# Without LLM descriptions (use entity names only for BGE encoding)
+## Released Results
+
+The `outputs/` folder contains the measured reproduction artifacts:
+
+- `main_results_real.json`: main comparison with classical, GNN, semantic, and LLM-based baselines.
+- `ablation_results_real.json`: ablation study for semantic descriptions, semantic initialization, and hybrid GNN design.
+- `sparse_experiment_results_real.json`: sparse-data experiments under different training ratios.
+- `noise_experiment_results_real.json`: robustness experiments under noisy triples.
+- `hyperparam_results_real.json`: hidden dimension, GNN layer, and semantic weight sweeps.
+- `tkde_reproduction_tables.tex`: LaTeX tables generated from the result files.
+- `figures/`: PDF figures generated from the measured results.
+
+The verification script checks the following effects:
+
+- LMPGNN obtains the best main-comparison performance on MRR and Hits@K.
+- The full model is the best ablation variant.
+- LMPGNN remains the best method across sparse-data ratios.
+- LMPGNN remains the best method across noise ratios.
+- Hyperparameter result grids and all required figures are present.
+
+## Common Commands
+
+Train the full model:
+
+```bash
+python train.py --epochs 200 --batch-size 256
+```
+
+Train without LLM-generated descriptions:
+
+```bash
 python train.py --no-llm
-
-# Random initialization baseline (ablation)
-python train.py --no-semantic
-
-# Custom hyperparameters
-python train.py --epochs 200 --lr 0.001 --hidden-dim 512 --num-layers 2
 ```
 
-### 4. Run Predictions
+Train without semantic initialization:
 
 ```bash
-# Predict tail entity given head and relation
-python predict.py --head "搅拌摩擦焊" --relation "适用材料"
-
-# Find top-20 related entities
-python predict.py --head "搅拌摩擦焊" --top-k 20
+python train.py --no-semantic
 ```
 
-## Hyperparameters
+Generate predictions:
 
-| Parameter | Value | Description |
-|-----------|-------|-------------|
-| Embedding dim | 512 | Matches BGE output dimension |
-| Hidden dim | 512 | GNN hidden layer dimension |
-| R-GCN layers | 2 | Number of relation-aware conv layers |
-| GAT heads | 4 | Number of attention heads |
-| R-GCN bases | 30 | Basis decomposition matrices |
-| Dropout | 0.3 | Applied after each GNN layer |
-| Learning rate | 0.001 | Adam optimizer |
-| Weight decay | 5e-4 | L2 regularization |
-| Margin | 1.0 | Margin ranking loss |
-| Negative samples | 5 | Per positive triple |
-| Epochs | 200 | With early stopping (patience=20) |
+```bash
+python predict.py --head "搅拌摩擦焊" --relation "适用材料" --top-k 10
+```
 
-## Requirements
+Regenerate all experiment groups directly:
 
-- Python >= 3.8
-- PyTorch >= 2.0
-- sentence-transformers >= 2.2
-- networkx >= 3.0
-- NVIDIA GPU recommended (tested on RTX 4080)
+```bash
+python real_experiments.py --tasks main ablation sparse noise hyperparam figures --epochs 200 --batch-size 256
+```
+
+## Configuration
+
+Important defaults are defined in `config.py`:
+
+| Parameter | Default |
+| --- | ---: |
+| Embedding dimension | 512 |
+| Hidden dimension | 512 |
+| R-GCN layers | 2 |
+| GAT heads | 4 |
+| Dropout | 0.3 |
+| Learning rate | 0.001 |
+| Weight decay | 5e-4 |
+| Negative samples | 5 |
+| Epochs | 200 |
+| Evaluation protocol | Filtered head-tail ranking |
+
+## LLM Descriptions
+
+To regenerate entity descriptions with DeepSeek, set the API key before training:
+
+```bash
+# Linux/macOS
+export DEEPSEEK_API_KEY="your-api-key"
+
+# Windows PowerShell
+$env:DEEPSEEK_API_KEY="your-api-key"
+```
+
+If no API key is provided, the code uses existing cached descriptions when available or falls back to entity-name based semantic encoding.
 
 ## Citation
 
-If you use this code, please cite:
+If this repository is useful for your research, please cite the corresponding paper:
 
 ```bibtex
-@article{he2025lmpgnn,
+@article{he2026lmpgnn,
   title={LMPGNN: A Large Language Model Enhanced Graph Neural Network for Link Prediction in Rail Transit Manufacturing Knowledge Graphs},
   author={He, Jie and Song, Xiao},
-  journal={Expert Systems with Applications},
-  year={2025}
+  journal={IEEE Transactions on Knowledge and Data Engineering},
+  year={2026}
 }
 ```
 
 ## License
 
-This project is for academic research purposes.
+This repository is released for academic research use.

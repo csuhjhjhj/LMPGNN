@@ -7,7 +7,7 @@ from pathlib import Path
 # Path configuration
 BASE_DIR = Path(__file__).parent
 DATA_DIR = BASE_DIR / "data"
-DATA_FILE = DATA_DIR / "轨道车辆工艺知识_纯净版.json"
+DATA_FILE = DATA_DIR / "轨道车辆工艺知识.json"
 MODEL_DIR = BASE_DIR / "models"
 OUTPUT_DIR = BASE_DIR / "outputs"
 CACHE_DIR = BASE_DIR / "cache"
@@ -54,6 +54,7 @@ SEMANTIC_CONFIG = {
     "model_name": "BAAI/bge-small-zh-v1.5",  # BGE embedding model
     "batch_size": 64,
     "use_llm_descriptions": True,  # Use LLM-generated descriptions
+    "fallback_embedding_dim": 512,  # Offline deterministic embedding size
 }
 
 # Evaluation configuration

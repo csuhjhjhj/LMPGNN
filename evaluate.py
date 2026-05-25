@@ -21,7 +21,8 @@ class LinkPredictionEvaluator:
     def evaluate(self, test_triples: List[Tuple[int, int, int]],
                  all_triples: List[Tuple[int, int, int]] = None,
                  k_values: List[int] = [1, 3, 10],
-                 filtered: bool = True) -> Dict[str, float]:
+                 filtered: bool = True,
+                 both_directions: bool = True) -> Dict[str, float]:
         """
         Evaluate link prediction on test triples.
         
@@ -53,9 +54,11 @@ class LinkPredictionEvaluator:
                     torch.tensor([r], device=self.device)
                 )
                 
-                # Score all entities as tail candidates
-                scores = -torch.norm(
-                    h_emb + r_emb - node_emb, p=2, dim=-1
+                # Score all entities as tail candidates using the model's own scorer.
+                scores = self.model.score_triple(
+                    h_emb.expand(self.num_entities, -1),
+                    r_emb.expand(self.num_entities, -1),
+                    node_emb,
                 )
                 
                 # Filtered setting: mask known triples
@@ -67,6 +70,24 @@ class LinkPredictionEvaluator:
                 # Compute rank of correct tail
                 rank = (scores > scores[t]).sum().item() + 1
                 ranks.append(rank)
+
+                if not both_directions:
+                    continue
+
+                t_emb = node_emb[t].unsqueeze(0)
+                head_scores = self.model.score_triple(
+                    node_emb,
+                    r_emb.expand(self.num_entities, -1),
+                    t_emb.expand(self.num_entities, -1),
+                )
+
+                if filtered:
+                    for e in range(self.num_entities):
+                        if e != h and (e, r, t) in filter_set:
+                            head_scores[e] = float('-inf')
+
+                head_rank = (head_scores > head_scores[h]).sum().item() + 1
+                ranks.append(head_rank)
         
         ranks = np.array(ranks)
         
